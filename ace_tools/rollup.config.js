@@ -68,7 +68,6 @@ export default {
     banner: topLevelFallbackBanner,
     format: 'umd',
     name: 'ace_tools',
-    sourcemap: true,
     globals: {
       'path': 'path',
       'child_process': 'child_process',
