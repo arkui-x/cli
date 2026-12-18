@@ -245,6 +245,48 @@ function buildPluginHAR(cmd) {
 }
 
 /**
+ * Ensure the AAR module is included in the default settings.gradle.
+ * Gradle 9 removed -c/--settings-file; the AAR build uses settings.gradle.
+ */
+function ensureModuleInSettings(androidDir, moduleName) {
+  const moduleDir = path.join(androidDir, moduleName);
+  if (!fs.existsSync(moduleDir)) {
+    console.warn(`Module directory not found: ${moduleDir}`);
+    return false;
+  }
+
+  try {
+    const settingsGradle = path.join(androidDir, 'settings.gradle');
+    if (!fs.existsSync(settingsGradle)) {
+      // Keep the old behavior for workspaces that only have settings-plugin.gradle.
+      // settings-plugin.gradle is also consumed by ace build apk.
+      const settingsPluginGradle = path.join(androidDir, 'settings-plugin.gradle');
+      if (!fs.existsSync(settingsPluginGradle)) {
+        console.warn('settings.gradle not found');
+        return false;
+      }
+      fs.copyFileSync(settingsPluginGradle, settingsGradle);
+    }
+
+    // Gradle 9 removed -c/--settings-file; use the default settings.gradle and
+    // append the module once. Existing settings content is left untouched.
+    let settingsContent = fs.readFileSync(settingsGradle, 'utf-8');
+    if (!settingsContent.includes(`':${moduleName}'`)) {
+      if (settingsContent.length > 0 && !settingsContent.endsWith('\n')) {
+        settingsContent += '\n';
+      }
+      settingsContent += `include ':${moduleName}'\n`;
+      fs.writeFileSync(settingsGradle, settingsContent, 'utf-8');
+      console.log(`  settings.gradle: added include ':${moduleName}'`);
+    }
+  } catch (e) {
+    console.warn(`Failed to update settings.gradle: ${e.message}`);
+    return false;
+  }
+  return true;
+}
+
+/**
  * Phase 2: Build Android AAR via gradlew assembleRelease
  */
 function buildAndroidAAR(moduleName, stagingDir, config, projectDir) {
@@ -254,19 +296,7 @@ function buildAndroidAAR(moduleName, stagingDir, config, projectDir) {
     return false;
   }
 
-  const settingsPluginGradle = path.join(androidDir, 'settings-plugin.gradle');
-  const settingsGradle = path.join(androidDir, 'settings.gradle');
-  let effectiveSettings = settingsGradle;
-  if (fs.existsSync(settingsPluginGradle)) {
-    effectiveSettings = settingsPluginGradle;
-  }
-  if (!fs.existsSync(effectiveSettings)) {
-    console.warn('settings.gradle not found');
-    return false;
-  }
-  const settingsContent = fs.readFileSync(effectiveSettings, 'utf-8');
-  if (!settingsContent.includes(`':${moduleName}'`)) {
-    console.warn(`Module '${moduleName}' not in ${path.basename(effectiveSettings)}`);
+  if (!ensureModuleInSettings(androidDir, moduleName)) {
     return false;
   }
 
@@ -312,7 +342,7 @@ function buildAndroidAAR(moduleName, stagingDir, config, projectDir) {
     if (os.platform() !== 'win32') {
       fs.chmodSync(path.join(androidDir, 'gradlew'), 0o755);
     }
-    exec(`${gradleCmd} -c ${path.basename(effectiveSettings)} :${moduleName}:assembleRelease`, {
+    exec(`${gradleCmd} :${moduleName}:assembleRelease`, {
       cwd: androidDir,
       encoding: 'utf-8',
       stdio: 'inherit',
