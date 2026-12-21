@@ -667,7 +667,8 @@ function setupCrossplatformModule(templatePath, projectTempPath, project, templa
     fs.writeFileSync(ohPackagePath, ohPackage);
   }
 
-  // 6. Create settings-plugin.gradle for ace build plugin AAR builds
+  // 6. Create settings-plugin.gradle. ace build apk consumes it to merge the
+  // plugin module into the app build; it is also a fallback for AAR builds.
   if (platforms !== 'ios') {
     const settingsPluginPath = path.join(projectTempPath, '.arkui-x', 'android', 'settings-plugin.gradle');
     fs.writeFileSync(settingsPluginPath,
